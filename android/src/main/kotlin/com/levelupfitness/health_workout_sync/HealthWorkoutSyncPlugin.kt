@@ -1,6 +1,7 @@
 package com.levelupfitness.health_workout_sync
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -8,7 +9,9 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.app.usage.UsageStatsManager
 import android.os.Build
+import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -56,6 +59,9 @@ import kotlinx.coroutines.launch
  *  launchPackage {package}             → Bool
  *  notify {id, title, body, channelId, channelName}
  *                                      → "posted" | "not_authorized" | "failed"
+ *  powerState                          → {ignoringBatteryOptimizations,
+ *                                         backgroundRestricted, powerSaveMode,
+ *                                         standbyBucket} (Android only)
  */
 class HealthWorkoutSyncPlugin :
     FlutterPlugin,
@@ -164,8 +170,26 @@ class HealthWorkoutSyncPlugin :
                     call.argument<String>("channelName") ?: "Workout imports",
                 )
             )
+            "powerState" -> result.success(powerState())
             else -> result.notImplemented()
         }
+    }
+
+    /**
+     * Battery settings that decide whether WorkManager jobs run on time.
+     * Read-only, no permission needed for this app's own state.
+     */
+    private fun powerState(): Map<String, Any?> {
+        val power = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val activity = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        val usage = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
+        val p = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+        return mapOf(
+            "ignoringBatteryOptimizations" to power?.isIgnoringBatteryOptimizations(context.packageName),
+            "powerSaveMode" to power?.isPowerSaveMode,
+            "backgroundRestricted" to if (p) activity?.isBackgroundRestricted else null,
+            "standbyBucket" to if (p) usage?.appStandbyBucket else null,
+        )
     }
 
     /** Runs [block] off the platform thread's call stack; errors → FlutterError. */
@@ -397,6 +421,7 @@ class HealthWorkoutSyncPlugin :
         "sourceName" to appLabel(record.metadata.dataOrigin.packageName),
         "title" to record.title,
         "userEntered" to (record.metadata.recordingMethod == Metadata.RECORDING_METHOD_MANUAL_ENTRY),
+        "modifiedAt" to record.metadata.lastModifiedTime.toEpochMilli(),
     )
 
     // ── Other apps ────────────────────────────────────────────────────────────

@@ -30,4 +30,10 @@ abstract class WorkoutImporter {
   /// after the cursor has been saved. Use for follow-up work: refreshing
   /// derived state, analytics, notifications.
   Future<void> syncCompleted(SyncReport report) async {}
+
+  /// Called when a pass was asked for but didn't run
+  /// ([SyncReport.skippedReason]: `not_connected`, `unavailable`, `busy`,
+  /// `fetch_failed`) — also in background isolates. Use for diagnostics.
+  /// Errors are ignored.
+  Future<void> syncSkipped(SyncReport report) async {}
 }

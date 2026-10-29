@@ -27,6 +27,7 @@ class HealthSyncStatus {
     this.lastBackgroundSyncAt,
     this.backgroundAuthorized = false,
     this.readAuthorized = true,
+    this.power,
   });
 
   final HealthStore store;
@@ -48,6 +49,10 @@ class HealthSyncStatus {
 
   /// Android WorkManager period. iOS syncs on HealthKit's own signal instead.
   final Duration backgroundInterval;
+
+  /// Android battery settings that can stop or delay background syncs.
+  /// Null on iOS or when Android didn't answer.
+  final BackgroundPowerState? power;
 }
 
 /// Imports workouts from Apple Health / Health Connect.
@@ -321,6 +326,14 @@ class HealthWorkoutSync {
         background = false;
       }
     }
+    BackgroundPowerState? power;
+    try {
+      power = await _channel.powerState();
+    } on PlatformException {
+      power = null;
+    } on MissingPluginException {
+      power = null;
+    }
     return HealthSyncStatus(
       store: store,
       available: available,
@@ -331,6 +344,7 @@ class HealthWorkoutSync {
       backgroundAuthorized: background,
       readAuthorized: read,
       backgroundInterval: await backgroundInterval(),
+      power: power,
     );
   }
 

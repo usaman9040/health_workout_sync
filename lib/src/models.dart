@@ -24,6 +24,7 @@ class HealthWorkout {
     this.sourceName,
     this.title,
     this.userEntered = false,
+    this.modifiedAt,
   });
 
   /// Stable id in the health store: the HealthKit sample UUID or the Health
@@ -60,6 +61,13 @@ class HealthWorkout {
   /// True when the user typed the workout in by hand rather than recording it.
   final bool userEntered;
 
+  /// When the writing app last saved this workout to the health store
+  /// (Health Connect `metadata.lastModifiedTime`). Compare with [end] to see
+  /// how late the writing app handed the workout over, and with the import
+  /// time to see how late the sync picked it up. Null on iOS (HealthKit
+  /// doesn't expose it).
+  final DateTime? modifiedAt;
+
   /// Whole minutes: the longer of the reported duration and the wall-clock
   /// span. HealthKit's `duration` is derived from activity segments and can
   /// under-report (even 0) for a full session, so the span rescues those.
@@ -91,6 +99,12 @@ class HealthWorkout {
       sourceName: map['sourceName'] as String?,
       title: map['title'] as String?,
       userEntered: map['userEntered'] as bool? ?? false,
+      modifiedAt: map['modifiedAt'] == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(
+              (map['modifiedAt']! as num).toInt(),
+              isUtc: true,
+            ),
     );
   }
 
@@ -149,6 +163,9 @@ class SyncReport {
     this.abandoned = const <String>[],
     this.cursorAdvanced = false,
     this.swept = false,
+    this.previousSyncAt,
+    this.previousBackgroundSyncAt,
+    this.error,
   });
 
   /// The sync didn't run: `not_connected`, `busy`, `unavailable`,
@@ -180,22 +197,38 @@ class SyncReport {
   final bool cursorAdvanced;
   final bool swept;
 
+  /// When the pass before this one ran (any trigger) — null on the first
+  /// pass. `now - previousSyncAt` is how long new workouts could have waited.
+  final DateTime? previousSyncAt;
+
+  /// When the last background pass (WorkManager / HealthKit observer) ran
+  /// before this one. A large gap means the OS isn't running background work.
+  final DateTime? previousBackgroundSyncAt;
+
+  /// Why a `fetch_failed` pass failed (the health store's error message).
+  final String? error;
+
   bool get ran => skippedReason == null;
 
   /// Anything new came in (worth refreshing UI / XP).
   bool get sawData => fetched > 0 || deleted > 0 || recovered > 0;
 
-  const SyncReport.skipped(this.trigger, String reason)
-    : skippedReason = reason,
-      fetched = 0,
-      imported = 0,
-      settled = 0,
-      retrying = 0,
-      deleted = 0,
-      recovered = 0,
-      abandoned = const <String>[],
-      cursorAdvanced = false,
-      swept = false;
+  const SyncReport.skipped(
+    this.trigger,
+    String reason, {
+    this.previousSyncAt,
+    this.previousBackgroundSyncAt,
+    this.error,
+  }) : skippedReason = reason,
+       fetched = 0,
+       imported = 0,
+       settled = 0,
+       retrying = 0,
+       deleted = 0,
+       recovered = 0,
+       abandoned = const <String>[],
+       cursorAdvanced = false,
+       swept = false;
 
   Map<String, Object?> toMap() => <String, Object?>{
     'trigger': trigger.name,
@@ -209,6 +242,9 @@ class SyncReport {
     'abandoned': abandoned,
     'cursorAdvanced': cursorAdvanced,
     'swept': swept,
+    'previousSyncAt': previousSyncAt?.toIso8601String(),
+    'previousBackgroundSyncAt': previousBackgroundSyncAt?.toIso8601String(),
+    'error': error,
   };
 
   @override
@@ -261,4 +297,52 @@ enum NotifyResult {
   /// The user hasn't allowed notifications (or revoked them).
   notAuthorized,
   failed,
+}
+
+/// Android settings that decide whether background syncs actually run
+/// ([HealthWorkoutSync.status]). Every field is null when Android doesn't
+/// report it (older versions).
+@immutable
+class BackgroundPowerState {
+  const BackgroundPowerState({
+    this.ignoringBatteryOptimizations,
+    this.backgroundRestricted,
+    this.powerSaveMode,
+    this.standbyBucket,
+  });
+
+  /// Battery usage is "Unrestricted" for this app.
+  final bool? ignoringBatteryOptimizations;
+
+  /// Battery usage is "Restricted": Android stops background jobs.
+  final bool? backgroundRestricted;
+
+  /// Battery Saver is on (background work is deferred more).
+  final bool? powerSaveMode;
+
+  /// App standby bucket: `active`, `working_set`, `frequent`, `rare`,
+  /// `restricted` (or `unknown_<n>`). Rarer buckets get fewer job runs.
+  final String? standbyBucket;
+
+  factory BackgroundPowerState.fromMap(Map<Object?, Object?> map) {
+    return BackgroundPowerState(
+      ignoringBatteryOptimizations:
+          map['ignoringBatteryOptimizations'] as bool?,
+      backgroundRestricted: map['backgroundRestricted'] as bool?,
+      powerSaveMode: map['powerSaveMode'] as bool?,
+      standbyBucket: _bucketName((map['standbyBucket'] as num?)?.toInt()),
+    );
+  }
+
+  // android.app.usage.UsageStatsManager.STANDBY_BUCKET_* values.
+  static String? _bucketName(int? bucket) => switch (bucket) {
+    null => null,
+    5 => 'exempted',
+    10 => 'active',
+    20 => 'working_set',
+    30 => 'frequent',
+    40 => 'rare',
+    45 => 'restricted',
+    _ => 'unknown_$bucket',
+  };
 }

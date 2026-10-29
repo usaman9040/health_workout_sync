@@ -86,42 +86,65 @@ class WorkoutSyncEngine {
     SyncTrigger trigger,
     bool forceSweep,
   ) async {
+    final DateTime? previousSync = await state.lastSyncAt();
+    final DateTime? previousBackground = await state.lastBackgroundSyncAt();
+    SyncReport skipped(String reason, {String? error}) => SyncReport.skipped(
+      trigger,
+      reason,
+      previousSyncAt: previousSync,
+      previousBackgroundSyncAt: previousBackground,
+      error: error,
+    );
+
+    final SyncReport report;
     final DateTime? connectedAt = await state.connectedAt();
     if (connectedAt == null) {
-      return SyncReport.skipped(trigger, 'not_connected');
-    }
-    if (!await channel.isAvailable()) {
-      return SyncReport.skipped(trigger, 'unavailable');
-    }
-    if (!await state.tryAcquireLease(config.leaseTtl)) {
-      return SyncReport.skipped(trigger, 'busy');
-    }
-    try {
-      final SyncReport report = await _run(
-        importer,
-        trigger,
-        forceSweep,
-        connectedAt,
-      );
-      if (report.ran) {
-        try {
-          await importer.syncCompleted(report);
-        } catch (e) {
-          _log('syncCompleted threw: $e');
+      report = skipped('not_connected');
+    } else if (!await channel.isAvailable()) {
+      report = skipped('unavailable');
+    } else if (!await state.tryAcquireLease(config.leaseTtl)) {
+      report = skipped('busy');
+    } else {
+      try {
+        report = await _run(
+          importer,
+          trigger,
+          forceSweep,
+          connectedAt,
+          previousSync: previousSync,
+          previousBackground: previousBackground,
+          skipped: skipped,
+        );
+        if (report.ran) {
+          try {
+            await importer.syncCompleted(report);
+          } catch (e) {
+            _log('syncCompleted threw: $e');
+          }
         }
+      } finally {
+        await state.releaseLease();
       }
-      return report;
-    } finally {
-      await state.releaseLease();
     }
+    if (!report.ran) {
+      try {
+        await importer.syncSkipped(report);
+      } catch (e) {
+        _log('syncSkipped threw: $e');
+      }
+    }
+    return report;
   }
 
   Future<SyncReport> _run(
     WorkoutImporter importer,
     SyncTrigger trigger,
     bool forceSweep,
-    DateTime connectedAt,
-  ) async {
+    DateTime connectedAt, {
+    required DateTime? previousSync,
+    required DateTime? previousBackground,
+    required SyncReport Function(String reason, {String? error}) skipped,
+  }) async {
     final DateTime now = _now();
     final bool own = await state.includeOwnWrites();
 
@@ -131,7 +154,7 @@ class WorkoutSyncEngine {
       batch = await _fetch(connectedAt, now, own);
     } catch (e) {
       _log('fetch failed ($trigger): $e');
-      return SyncReport.skipped(trigger, 'fetch_failed');
+      return skipped('fetch_failed', error: '$e');
     }
 
     final Map<String, HealthWorkout> unique = <String, HealthWorkout>{
@@ -237,6 +260,8 @@ class WorkoutSyncEngine {
       abandoned: abandoned,
       cursorAdvanced: advanced,
       swept: swept,
+      previousSyncAt: previousSync,
+      previousBackgroundSyncAt: previousBackground,
     );
     if (report.sawData || abandoned.isNotEmpty) _log('$report');
     return report;

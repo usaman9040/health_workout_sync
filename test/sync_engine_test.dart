@@ -58,6 +58,7 @@ class FakeImporter extends WorkoutImporter {
   final List<String> sweepImports = <String>[];
   final List<String> deleted = <String>[];
   final List<SyncReport> completed = <SyncReport>[];
+  final List<SyncReport> skipped = <SyncReport>[];
 
   @override
   Future<ImportDecision> importWorkout(
@@ -74,6 +75,9 @@ class FakeImporter extends WorkoutImporter {
 
   @override
   Future<void> syncCompleted(SyncReport report) async => completed.add(report);
+
+  @override
+  Future<void> syncSkipped(SyncReport report) async => skipped.add(report);
 }
 
 HealthWorkout workout(String id, DateTime start, {int minutes = 30}) =>
@@ -355,6 +359,7 @@ void main() {
       ).sync(importer, trigger: SyncTrigger.foreground);
       expect(r.skippedReason, 'not_connected');
       expect(importer.completed, isEmpty);
+      expect(importer.skipped.single.skippedReason, 'not_connected');
     });
 
     test('another isolate holding the lease → busy', () async {
@@ -375,8 +380,31 @@ void main() {
         ch,
       ).sync(importer, trigger: SyncTrigger.foreground);
       expect(r.skippedReason, 'fetch_failed');
+      expect(r.error, contains('locked'));
+      expect(importer.skipped.single.error, contains('locked'));
       expect(await state.cursor(), 'keep');
       expect(await state.tryAcquireLease(const Duration(minutes: 1)), isTrue);
+    });
+
+    test('reports when the previous passes ran', () async {
+      final DateTime lastAny = now.subtract(const Duration(minutes: 20));
+      final DateTime lastBackground = now.subtract(const Duration(hours: 3));
+      await state.setLastSyncAt(lastAny);
+      await state.setLastBackgroundSyncAt(lastBackground);
+      final FakeChannel ch = FakeChannel(HealthStore.appleHealth)
+        ..onChanges = (_) => const WorkoutChanges(
+          workouts: <HealthWorkout>[],
+          deletedIds: <String>[],
+          cursor: 'a',
+        );
+      final SyncReport r = await engine(
+        ch,
+      ).sync(importer, trigger: SyncTrigger.periodic);
+      expect(r.previousSyncAt, lastAny);
+      expect(r.previousBackgroundSyncAt, lastBackground);
+      expect(importer.completed.single.previousSyncAt, lastAny);
+      // This pass becomes the "previous" for the next one.
+      expect(await state.lastBackgroundSyncAt(), now);
     });
 
     test('concurrent calls in one isolate share one pass', () async {
@@ -396,6 +424,38 @@ void main() {
       expect(identical(both[0], both[1]), isTrue);
       expect(importer.imported, <String>['a']);
     });
+  });
+
+  test('fromMap reads the Health Connect modified time', () {
+    final HealthWorkout w = HealthWorkout.fromMap(<Object?, Object?>{
+      'id': 'x',
+      'start': 1000,
+      'end': 61000,
+      'modifiedAt': 120000,
+    }, HealthStore.healthConnect);
+    expect(
+      w.modifiedAt,
+      DateTime.fromMillisecondsSinceEpoch(120000, isUtc: true),
+    );
+    final HealthWorkout ios = HealthWorkout.fromMap(<Object?, Object?>{
+      'id': 'y',
+      'start': 1000,
+      'end': 61000,
+    }, HealthStore.appleHealth);
+    expect(ios.modifiedAt, isNull);
+  });
+
+  test('BackgroundPowerState names standby buckets', () {
+    final BackgroundPowerState p =
+        BackgroundPowerState.fromMap(<Object?, Object?>{
+          'ignoringBatteryOptimizations': false,
+          'backgroundRestricted': true,
+          'standbyBucket': 40,
+        });
+    expect(p.ignoringBatteryOptimizations, isFalse);
+    expect(p.backgroundRestricted, isTrue);
+    expect(p.powerSaveMode, isNull);
+    expect(p.standbyBucket, 'rare');
   });
 
   test('minutes takes the longer of reported duration and wall-clock span', () {

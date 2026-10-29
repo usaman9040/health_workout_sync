@@ -110,6 +110,14 @@ class HealthStoreChannel {
   Future<bool> isBackgroundAuthorized() async =>
       await _channel.invokeMethod<bool>('isBackgroundAuthorized') ?? false;
 
+  /// Android battery settings that affect background syncs. Null on iOS.
+  Future<BackgroundPowerState?> powerState() async {
+    if (!Platform.isAndroid) return null;
+    final Map<Object?, Object?>? raw = await _channel
+        .invokeMethod<Map<Object?, Object?>>('powerState');
+    return raw == null ? null : BackgroundPowerState.fromMap(raw);
+  }
+
   /// A cursor positioned at "now" (Android changes token). iOS returns null:
   /// a nil HealthKit anchor already means "everything matching the window".
   Future<String?> initialCursor() =>

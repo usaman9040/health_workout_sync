@@ -4,6 +4,21 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the package uses
 [Semantic Versioning](https://semver.org/) (see [RELEASING.md](RELEASING.md)).
 
+## 0.2.0
+
+Diagnostics for "why did my workout arrive late?" — all additions, no
+breaking changes.
+
+* `HealthWorkout.modifiedAt`: when the writing app last saved the workout to
+  Health Connect (`metadata.lastModifiedTime`). Null on iOS.
+* `SyncReport.previousSyncAt` / `previousBackgroundSyncAt`: when the passes
+  before this one ran, so you can measure gaps between syncs.
+* `SyncReport.error`: the health store's message for a `fetch_failed` pass.
+* `WorkoutImporter.syncSkipped`: called for passes that didn't run (also in
+  background isolates), so failed or skipped background passes are visible.
+* `HealthSyncStatus.power` (`BackgroundPowerState`, Android): battery
+  optimisation, background restriction, Battery Saver and app standby bucket.
+
 ## 0.1.1
 
 * README: pub version, pub points, CI and license badges.
