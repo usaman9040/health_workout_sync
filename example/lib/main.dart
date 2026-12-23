@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io' show Platform;
 
+// Matches the plugin's own widget, which uses the SDK's Material.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:health_workout_sync/health_workout_sync.dart';
 

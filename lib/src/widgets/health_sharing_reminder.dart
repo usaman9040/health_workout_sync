@@ -1,5 +1,9 @@
 import 'dart:io' show Platform;
 
+// Still the SDK's Material on purpose: package:material_ui needs Flutter 3.47+
+// (this package supports 3.44), and its Theme is separate, so this card would
+// lose the look of host apps that still use the SDK's Material.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../health_workout_sync.dart';
