@@ -124,8 +124,9 @@ void main() {
           deletedIds: const <String>['gone'],
           cursor: 'anchor-1',
         );
-      final SyncReport r = await engine(ch)
-          .sync(importer, trigger: SyncTrigger.foreground);
+      final SyncReport r = await engine(
+        ch,
+      ).sync(importer, trigger: SyncTrigger.foreground);
 
       expect(r.cursorAdvanced, isTrue);
       expect(r.imported, 1);
@@ -148,16 +149,18 @@ void main() {
             cursor: 'anchor-2',
           );
         importer.decisions['flaky'] = ImportDecision.retry;
-        final SyncReport first = await engine(ch)
-            .sync(importer, trigger: SyncTrigger.foreground);
+        final SyncReport first = await engine(
+          ch,
+        ).sync(importer, trigger: SyncTrigger.foreground);
         expect(first.cursorAdvanced, isFalse);
         expect(first.retrying, 1);
         expect(await state.cursor(), isNull);
         expect(await state.stallCounts(), <String, int>{'flaky': 1});
 
         importer.decisions['flaky'] = ImportDecision.duplicate;
-        final SyncReport second = await engine(ch)
-            .sync(importer, trigger: SyncTrigger.foreground);
+        final SyncReport second = await engine(
+          ch,
+        ).sync(importer, trigger: SyncTrigger.foreground);
         expect(second.cursorAdvanced, isTrue);
         expect(await state.cursor(), 'anchor-2');
         expect(await state.stallCounts(), isEmpty);
@@ -174,8 +177,9 @@ void main() {
           cursor: 'anchor',
         );
       final _ThrowingImporter throwing = _ThrowingImporter();
-      final SyncReport r = await engine(ch)
-          .sync(throwing, trigger: SyncTrigger.foreground);
+      final SyncReport r = await engine(
+        ch,
+      ).sync(throwing, trigger: SyncTrigger.foreground);
       expect(r.cursorAdvanced, isFalse);
     });
 
@@ -215,8 +219,9 @@ void main() {
           deletedIds: const <String>[],
           cursor: 'anchor',
         );
-      final SyncReport r = await engine(ch)
-          .sync(importer, trigger: SyncTrigger.foreground);
+      final SyncReport r = await engine(
+        ch,
+      ).sync(importer, trigger: SyncTrigger.foreground);
       expect(importer.imported, isEmpty);
       expect(r.fetched, 0);
     });
@@ -265,8 +270,9 @@ void main() {
           cursor: 'anchor',
         ))
         ..window = shuffled;
-      await engine(ch)
-          .sync(importer, trigger: SyncTrigger.foreground, forceSweep: true);
+      await engine(
+        ch,
+      ).sync(importer, trigger: SyncTrigger.foreground, forceSweep: true);
       expect(importer.sweepImports, chronological);
     });
   });
@@ -280,8 +286,9 @@ void main() {
             workout('morning', today.add(const Duration(hours: 6))),
           ]
           ..onChanges = (_) => fail('should not diff without a token');
-        final SyncReport r = await engine(ch)
-            .sync(importer, trigger: SyncTrigger.foreground);
+        final SyncReport r = await engine(
+          ch,
+        ).sync(importer, trigger: SyncTrigger.foreground);
 
         expect(ch.changeCalls, 0);
         expect(ch.windowReads.single.$1, today);
@@ -326,8 +333,9 @@ void main() {
           cursor: 'a',
         );
       importer.decisions['known'] = ImportDecision.duplicate;
-      final SyncReport r = await engine(ch)
-          .sync(importer, trigger: SyncTrigger.foreground);
+      final SyncReport r = await engine(
+        ch,
+      ).sync(importer, trigger: SyncTrigger.foreground);
 
       expect(r.swept, isTrue);
       expect(r.recovered, 1);
@@ -343,8 +351,9 @@ void main() {
           deletedIds: <String>[],
           cursor: 'a',
         );
-      final SyncReport r = await engine(ch)
-          .sync(importer, trigger: SyncTrigger.healthKitObserver);
+      final SyncReport r = await engine(
+        ch,
+      ).sync(importer, trigger: SyncTrigger.healthKitObserver);
       expect(r.swept, isFalse);
       expect(ch.windowReads, isEmpty);
     });
@@ -357,8 +366,9 @@ void main() {
           deletedIds: <String>[],
           cursor: 'a',
         );
-      final SyncReport r = await engine(ch)
-          .sync(importer, trigger: SyncTrigger.foreground);
+      final SyncReport r = await engine(
+        ch,
+      ).sync(importer, trigger: SyncTrigger.foreground);
       expect(r.swept, isFalse);
     });
 
@@ -394,8 +404,9 @@ void main() {
     test('not connected → skipped, importer untouched', () async {
       await state.setConnectedAt(null);
       final FakeChannel ch = FakeChannel(HealthStore.appleHealth);
-      final SyncReport r = await engine(ch)
-          .sync(importer, trigger: SyncTrigger.foreground);
+      final SyncReport r = await engine(
+        ch,
+      ).sync(importer, trigger: SyncTrigger.foreground);
       expect(r.skippedReason, 'not_connected');
       expect(importer.completed, isEmpty);
       expect(importer.skipped.single.skippedReason, 'not_connected');
@@ -404,8 +415,9 @@ void main() {
     test('another isolate holding the lease → busy', () async {
       await state.tryAcquireLease(const Duration(minutes: 5));
       final FakeChannel ch = FakeChannel(HealthStore.appleHealth);
-      final SyncReport r = await engine(ch)
-          .sync(importer, trigger: SyncTrigger.periodic);
+      final SyncReport r = await engine(
+        ch,
+      ).sync(importer, trigger: SyncTrigger.periodic);
       expect(r.skippedReason, 'busy');
     });
 
@@ -414,8 +426,9 @@ void main() {
       final FakeChannel ch = FakeChannel(HealthStore.appleHealth)
         ..onChanges = (_) =>
             throw PlatformException(code: 'healthkit', message: 'locked');
-      final SyncReport r = await engine(ch)
-          .sync(importer, trigger: SyncTrigger.foreground);
+      final SyncReport r = await engine(
+        ch,
+      ).sync(importer, trigger: SyncTrigger.foreground);
       expect(r.skippedReason, 'fetch_failed');
       expect(r.error, contains('locked'));
       expect(importer.skipped.single.error, contains('locked'));
@@ -434,8 +447,9 @@ void main() {
           deletedIds: <String>[],
           cursor: 'a',
         );
-      final SyncReport r = await engine(ch)
-          .sync(importer, trigger: SyncTrigger.periodic);
+      final SyncReport r = await engine(
+        ch,
+      ).sync(importer, trigger: SyncTrigger.periodic);
       expect(r.previousSyncAt, lastAny);
       expect(r.previousBackgroundSyncAt, lastBackground);
       expect(importer.completed.single.previousSyncAt, lastAny);
@@ -482,13 +496,12 @@ void main() {
   });
 
   test('BackgroundPowerState names standby buckets', () {
-    final BackgroundPowerState p = BackgroundPowerState.fromMap(
-      <Object?, Object?>{
-        'ignoringBatteryOptimizations': false,
-        'backgroundRestricted': true,
-        'standbyBucket': 40,
-      },
-    );
+    final BackgroundPowerState p =
+        BackgroundPowerState.fromMap(<Object?, Object?>{
+          'ignoringBatteryOptimizations': false,
+          'backgroundRestricted': true,
+          'standbyBucket': 40,
+        });
     expect(p.ignoringBatteryOptimizations, isFalse);
     expect(p.backgroundRestricted, isTrue);
     expect(p.powerSaveMode, isNull);
