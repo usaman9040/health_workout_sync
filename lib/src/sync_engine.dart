@@ -45,6 +45,7 @@ class SyncConfig {
 ///    The cursor only advances when every workout in the batch settled, so a
 ///    network error never loses a workout; a bounded retry budget stops one
 ///    bad workout from pinning it forever.
+///    Workouts are imported oldest first, whatever order the store used.
 /// 2. **Deletions** — forwarded to the importer (audit), never blocking.
 /// 3. **Sweep** — cursor-free re-read of the last few days, throttled, so a
 ///    workout dropped for a transient reason gets another chance. Cheap
@@ -165,7 +166,7 @@ class WorkoutSyncEngine {
     int imported = 0;
     int settled = 0;
     final List<String> blocking = <String>[];
-    for (final HealthWorkout workout in unique.values) {
+    for (final HealthWorkout workout in _oldestFirst(unique.values)) {
       final ImportDecision decision = await _import(
         importer,
         workout,
@@ -213,7 +214,7 @@ class WorkoutSyncEngine {
           now,
           includeOwnWrites: own,
         );
-        for (final HealthWorkout workout in recent) {
+        for (final HealthWorkout workout in _oldestFirst(recent)) {
           if (unique.containsKey(workout.id)) continue; // just handled above
           final ImportDecision decision = await _import(
             importer,
@@ -360,6 +361,15 @@ class WorkoutSyncEngine {
     final DateTime? last = await state.lastSweepAt();
     return last == null || now.difference(last) >= config.sweepInterval;
   }
+
+  /// Chronological order. Stores return changes in no guaranteed order, and
+  /// importers may credit workouts first come, first served (daily limits,
+  /// streaks), so the earliest workout has to go first.
+  static List<HealthWorkout> _oldestFirst(Iterable<HealthWorkout> workouts) =>
+      workouts.toList()..sort((HealthWorkout a, HealthWorkout b) {
+        final int byStart = a.start.compareTo(b.start);
+        return byStart != 0 ? byStart : a.end.compareTo(b.end);
+      });
 
   static DateTime _later(DateTime a, DateTime b) => a.isAfter(b) ? a : b;
 }

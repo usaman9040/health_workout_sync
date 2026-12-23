@@ -4,6 +4,13 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the package uses
 [Semantic Versioning](https://semver.org/) (see [RELEASING.md](RELEASING.md)).
 
+## 0.2.1
+
+* Workouts found in one pass are now imported oldest first (by start time).
+  They used to arrive in whatever order the health store returned them, so an
+  app with a daily limit could credit the evening workout before the morning
+  one. Applies to the cursor pass and the safety sweep.
+
 ## 0.2.0
 
 Diagnostics for "why did my workout arrive late?" — all additions, no
